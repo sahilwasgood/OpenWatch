@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "firebolttEnabled": true,
   "noiseEnabled": false,
   "note": "Edit on server; app refetches every 60s, no reinstall. FB loop steps repeat forever (queries + HR measure last). FB Once steps run once per connection. NF steps: id + SEWear payload hex, or name=timesync48 dynamic. After cmd0 succeeds on a bonded NF, app auto-runs bind seq (17 id-only -> 17 with key if watch sends one -> 18 bind_result with MAC).",
