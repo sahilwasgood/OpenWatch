@@ -238,8 +238,9 @@ public class WatchService extends Service {
                 try { local = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode; } catch (Exception ignored) {}
                 String localVer = "";
                 try { localVer = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception ignored) {}
-                log("SVC", "update check: local=" + localVer + "(" + local + ") remote=" + tag + "(" + remote + ")");
-                if (remote <= local) { updateStatus = "up to date (" + tag + ")"; return; }
+                int localCmp = verCodeOf(localVer);
+                log("SVC", "update check: local=" + localVer + "(" + localCmp + ") remote=" + tag + "(" + remote + ")");
+                if (remote <= localCmp) { updateStatus = "up to date (" + tag + ")"; return; }
                 String apkUrl = null;
                 JSONArray assets = rel.optJSONArray("assets");
                 if (assets != null) for (int i = 0; i < assets.length(); i++) {
@@ -250,6 +251,13 @@ public class WatchService extends Service {
                 if (apkUrl == null) { updateStatus = "no APK asset in " + tag; log("SVC", updateStatus); return; }
                 updateStatus = "downloading " + tag + "…";
                 File out = new File(ctx.getCacheDir(), "update-" + tag + ".apk");
+                if (out.exists() && out.length() > 10000) {
+                    log("SVC", "update already downloaded: " + out.getAbsolutePath());
+                    updateStatus = "downloaded " + tag + " (cached) — installing…";
+                    if (tryShizukuInstall(out)) { updateStatus = "installing " + tag + " via Shizuku…"; }
+                    else updateStatus = "downloaded " + tag + " — open the file to install";
+                    return;
+                }
                 HttpURLConnection dc = (HttpURLConnection) new URL(apkUrl).openConnection();
                 dc.setConnectTimeout(15000); dc.setReadTimeout(60000);
                 dc.setRequestProperty("User-Agent", "OCWatchClient");
