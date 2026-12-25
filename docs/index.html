@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenWatch — your watches, your software</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#060d24;color:#eef2ff}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+  .hero{background:linear-gradient(135deg,#0b1b45,#123063 55%,#0a2e3a);border:1px solid #ffffff22;border-radius:28px;padding:34px 30px;position:relative;overflow:hidden}
+  .hero:after{content:"";position:absolute;right:-70px;top:-70px;width:300px;height:300px;border-radius:50%;background:#38e1ff33;filter:blur(50px)}
+  h1{font-size:42px;margin:0 0 6px;letter-spacing:-.5px} h1 .w{color:#38e1ff}
+  .sub{color:#b9c6e8;font-size:17px;max-width:620px;line-height:1.5}
+  .pills{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  .pill{background:#ffffff14;border:1px solid #ffffff2a;color:#dbe7ff;padding:8px 14px;border-radius:999px;font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:20px}
+  .card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:24px;padding:22px}
+  .card h2{margin:0 0 8px;font-size:21px} .card p{color:#aebadd;line-height:1.55;margin:6px 0 14px}
+  .btn{display:inline-block;background:#38e1ff;color:#06243a;font-weight:700;text-decoration:none;padding:11px 18px;border-radius:999px;margin-right:8px}
+  .btn.ghost{background:transparent;color:#dbe7ff;border:1px solid #ffffff3a}
+  img.shot{width:100%;border-radius:18px;border:1px solid #ffffff22;margin-top:12px}
+  code{background:#00000055;padding:2px 7px;border-radius:6px;font-size:13px}
+  .small{color:#8ea3cf;font-size:13px;line-height:1.6}
+  footer{margin-top:26px;color:#7286b3;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>Open<span class="w">Watch</span></h1>
+    <div class="sub">One open-source companion for your <b>Fire-Boltt 039</b> (MoYoung CRP) and <b>Noise NF 2</b> (Zhbracelet/Apricot) — no stock apps required. Android background service or browser consoles, payloads updated over the internet.</div>
+    <div class="pills">
+      <span class="pill">Android APK · auto-update via GitHub Releases</span>
+      <span class="pill">Payloads via GitHub Pages · hot-swappable</span>
+      <span class="pill">Web consoles for desktop browsers</span>
+      <span class="pill">Optional AI analysis (any OpenAI-compatible API)</span>
+    </div>
+    <p style="margin-top:20px">
+      <a class="btn" href="https://github.com/sahilwasgood/OpenWatch/releases/latest">Download the latest APK</a>
+      <a class="btn ghost" href="payloads.json">payloads.json</a>
+    </p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>🔥 Fire-Boltt 039 console</h2>
+      <p>Full MoYoung CRP console: diagnose sweep, continuous HR, stress chains, alarms (legacy + advanced), watchfaces, music, weather push, OTA checks. Connects over Web Bluetooth in Chrome/Edge.</p>
+      <a class="btn" href="./fireboltt.html">Open Fire-Boltt console →</a>
+      <img class="shot" src="./screenshots/console.png" alt="Fire-Boltt web console">
+    </div>
+    <div class="card">
+      <h2>👀 Noise NF 2 client</h2>
+      <p>Zhbracelet/Apricot protobuf client: pair + bond, time sync, device info, battery, profile, monitoring and reminders. Works in Chrome/Edge over Web Bluetooth; the Android app drives it in background.</p>
+      <a class="btn" href="./noise.html">Open Noise client →</a>
+      <img class="shot" src="./screenshots/app-home.png" alt="OpenWatch Android app">
+    </div>
+    <div class="card">
+      <h2>🖥 Desktop server</h2>
+      <p>Prefer local hosting? Grab the single-file server for your OS from <a style="color:#38e1ff" href="https://github.com/sahilwasgood/OpenWatch/releases/latest">GitHub Releases</a> (Linux / Windows / macOS), run it next to the <code>docs/</code> folder, then open <code>http://127.0.0.1:8443/</code>. It serves these pages and sinks app logs via <code>POST /log</code>.</p>
+      <p class="small">Payload updates need no server at all: the Android app fetches <code>payloads.json</code> from this site every minute and applies new steps live.</p>
+    </div>
+    <div class="card">
+      <h2>🤖 Android app</h2>
+      <p>One background service for both watches: auto-reconnect, step engine driven by the online payload file, foreground notification with live HR/battery, hourly update checks against GitHub Releases (silent install via Shizuku when available).</p>
+      <p class="small">No auto-start on reboot by design. Force-stop from Android Settings kills it instantly and permanently until reopened.</p>
+    </div>
+  </div>
+
+  <footer>OpenWatch · built from reverse-engineering Da Fit 2.9.29, NoiseFit 5.5.5 and on-watch captures · not affiliated with Fire-Boltt, Noise, MoYoung or Zhbracelet.</footer>
+</div>
+</body>
+</html>
