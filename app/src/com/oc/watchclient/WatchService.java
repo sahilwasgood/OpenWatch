@@ -337,7 +337,7 @@ public class WatchService extends Service {
         Notification.Builder nb = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, "watch")
                 : new Notification.Builder(this);
-        Notification n = nb.setContentTitle("OC Watch Client").setContentText("Fire-Boltt + Noise link running").setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build();
+        Notification n = nb.setContentTitle("OpenWatch").setContentText("Fire-Boltt + Noise link running").setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 29) {
             try { startForeground(1080, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); }
             catch (Exception e) { startForeground(1080, n); }
@@ -362,7 +362,7 @@ public class WatchService extends Service {
                     Notification.Builder b2 = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(WatchService.this, "watch") : new Notification.Builder(WatchService.this);
                     String txt = "FB " + fbState + (fbHr >= 0 ? " · " + fbHr + "bpm" : "") + (fbBattery >= 0 ? " · " + fbBattery + "%" : "")
                             + "  |  NF " + nfState;
-                    Notification nn = b2.setContentTitle("OC Watch Client").setContentText(txt).setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build();
+                    Notification nn = b2.setContentTitle("OpenWatch").setContentText(txt).setSmallIcon(android.R.drawable.ic_dialog_info).setOngoing(true).build();
                     nm2.notify(1080, nn);
                 } catch (Exception ignored) {}
                 handler.postDelayed(this, 20000);
@@ -425,6 +425,8 @@ public class WatchService extends Service {
                     fbState = "connected";
                     log("FB", "connected, running steps");
                     readFee1();
+                    // immediate HR measure so value/home populates fast after (re)connect
+                    if (!fbMeasuring()) { execStep(new FbStep() {{ name = "connect-hr"; cmd = 0x6D; payload = new byte[]{0}; waitMs = 0; }}); }
                     runOnceSteps();
                     runSteps();
                     close();
