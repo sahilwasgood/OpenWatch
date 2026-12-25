@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoiseClient (web) — NF 2 full client</title>
+<style>
+  body{font-family:system-ui,Arial,sans-serif;margin:14px;background:#111;color:#eee;max-width:1000px}
+  h1{font-size:19px;margin:4px 0} h2{font-size:16px;margin:20px 0 6px;color:#8fd3ff;border-bottom:1px solid #333;padding-bottom:4px}
+  .sub{color:#aaa;font-size:12.5px;margin-bottom:10px}
+  button{font-size:14px;padding:8px 11px;margin:3px 3px 3px 0;border-radius:8px;border:1px solid #555;background:#2a2a2a;color:#eee;cursor:pointer}
+  button.primary{background:#1565c0;border-color:#1565c0}
+  button.go{background:#1b5e20;border-color:#1b5e20}
+  button.warn{background:#7a2d12;border-color:#7a2d12}
+  input,select{font-size:14px;padding:7px;margin:2px;border-radius:7px;border:1px solid #555;background:#222;color:#eee}
+  input[type=number]{width:74px} input[type=text]{width:150px} input[type=time]{width:110px} input[type=date]{width:145px}
+  label{font-size:13px;color:#bbb;margin:0 2px}
+  #status{font-weight:bold;margin:8px 0;color:#8fd3ff}
+  #banner{display:none;background:#5c3a00;border:1px solid #d9930d;color:#ffe2ad;padding:10px;border-radius:8px;margin:10px 0;font-size:14px}
+  #log{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;background:#000;color:#c8f7c5;
+       border:1px solid #333;border-radius:8px;padding:10px;height:42vh;overflow:auto}
+  .card{background:#1a1a1a;border:1px solid #2c2c2c;border-radius:10px;padding:10px;margin:8px 0}
+  .card b{color:#ddd}
+  .out{font-family:ui-monospace,monospace;font-size:12.5px;color:#ffe9a8;white-space:pre-wrap;margin-top:6px}
+</style>
+</head>
+<body>
+<h1>NoiseClient (web) — NF 2 full client (no NoiseFit app)</h1>
+<div class="sub">Zhbracelet/Apricot protobuf over BLE · svc 16186f00 · write 6f02 · reply 6f01 · big-data 6f03 · target NF 2 44:7C:37:AF:D1:1F<br>
+Open this .html in Chrome → AUTO PAIR. Every action is logged here and auto-posted to the localhost log server.<br>
+Live-tested on NSW-434 (2026-12-25): most features work; watch rejects (error 1) continuous SpO2/temp, RT-HR, measure-freq, HR/spo2/hrv warnings, sleep-mode, physio, scheduler, bedtime, pressure, notifications-settings, low-power reminder, profile-get — those are absent on this firmware (get and set both error). Silent: overlay-get 238, physio 244/245, realtime-data 164.</div>
+
+<div class="card">
+  <button id="bAuto" class="primary">AUTO PAIR + SYNC</button>
+  <button id="bTestAll" class="warn">TEST ALL</button>
+  <button id="bRetry" class="warn">RETRY TIMEOUTS</button>
+  <button id="bConn">Connect</button>
+  <button id="bDisc">Disconnect</button>
+  <span id="status">not connected</span>
+  <div id="banner"></div>
+</div>
+
+<h2>Device</h2>
+<div class="card">
+  <button id="b32" class="go">Device info (32)</button>
+  <button id="b33" class="go">Battery (33)</button>
+  <button id="b34">Disconnect reason (34)</button>
+  <button id="bFind" class="warn">Find watch (161)</button>
+  <button id="b161no">Stop find-phone (170)</button>
+  <button id="bFindPhone170" style="display:none"></button>
+  <div id="outDevice" class="out"></div>
+</div>
+
+<h2>Time &amp; profile</h2>
+<div class="card">
+  <button id="bTime" class="go">Sync time now (48)</button>
+  <label><input type="checkbox" id="tf24" data-k="tf24">24h format</label>
+  <button id="bTimeFmt">Set time format (49)</button>
+  <br>
+  <label>Language enum <input type="number" id="langId" data-k="langId" value="1"></label>
+  <button id="bLang">Set language (64)</button><button id="bLangGet">Language list (65)</button>
+  <label>Temp unit <select id="tempUnit" data-k="tempUnit"><option value="0">°C</option><option value="1">°F</option></select></label>
+  <button id="bTemp">Set (67)</button>
+  <label>Unit <select id="unitType" data-k="unitType"><option value="0">Metric</option><option value="1">British</option></select></label>
+  <button id="bUnit">Set (66)</button>
+  <hr>
+  <label>Name <input type="text" id="pName" data-k="pName"></label>
+  <label>Sex <select id="pSex" data-k="pSex"><option value="1">Male</option><option value="2">Female</option><option value="0">Neutral</option></select></label>
+  <label>Age <input type="number" id="pAge" data-k="pAge" value="25"></label>
+  <label>Height cm <input type="number" id="pHeight" data-k="pHeight" value="175"></label>
+  <label>Weight kg <input type="number" id="pWeight" data-k="pWeight" value="70" step="0.1"></label>
+  <label>Birth year <input type="number" id="pBirth" data-k="pBirth" value="2000"></label>
+  <label>Max HR <input type="number" id="pMaxHr" data-k="pMaxHr" value="190"></label><br>
+  <label>Step goal <input type="number" id="pStepGoal" data-k="pStepGoal" value="8000"></label>
+  <label>Cal goal <input type="number" id="pCalGoal" data-k="pCalGoal" value="500"></label>
+  <label>Distance goal <input type="number" id="pDistGoal" data-k="pDistGoal" value="8"></label>
+  <label>Standing goal <input type="number" id="pStandGoal" data-k="pStandGoal" value="12"></label>
+  <label>Active min goal <input type="number" id="pActGoal" data-k="pActGoal" value="30"></label>
+  <label>Sleep goal min <input type="number" id="pSleepGoal" data-k="pSleepGoal" value="480"></label><br>
+  <button id="bProfGet">Get profile (70)</button>
+  <button id="bProfSet" class="go">Set profile (68)</button>
+  <div id="outProfile" class="out"></div>
+</div>
+
+<h2>Monitoring</h2>
+<div class="card">
+  <b>Heart-rate monitor (215)</b>
+  <label>Mode <select id="hrMode" data-k="hrMode"><option value="0">Auto</option><option value="1">Off</option></select></label>
+  <label>Freq min <input type="number" id="hrFreq" data-k="hrFreq" value="10"></label>
+  <label><input type="checkbox" id="hrWarn" data-k="hrWarn">High warn</label><input type="number" id="hrWarnVal" data-k="hrWarnVal" value="120">
+  <label>Low warn val <input type="number" id="hrLowVal" data-k="hrLowVal" value="50"></label>
+  <label><input type="checkbox" id="hrSportWarn" data-k="hrSportWarn">Sport warn</label><input type="number" id="hrSportVal" data-k="hrSportVal" value="150">
+  <label>Continuous <select id="hrCont" data-k="hrCont"><option value="0">All day</option><option value="1">Intelligent</option></select></label>
+  <button id="bHrSet" class="go">Set HR (215)</button><button id="bHrGet">Get (214)</button>
+  <br><b>Continuous SpO2 (499)</b>
+  <label>Mode <select id="spo2Mode" data-k="spo2Mode"><option value="0">Auto</option><option value="1">Off</option></select></label>
+  <label>Freq <input type="number" id="spo2Freq" data-k="spo2Freq" value="10"></label>
+  <label>Start <input type="time" id="spo2Start" data-k="spo2Start" value="22:00"></label>
+  <label>End <input type="time" id="spo2End" data-k="spo2End" value="07:00"></label>
+  <button id="bSpo2Set" class="go">Set (499)</button><button id="bSpo2Get">Get (498)</button>
+  <br><b>Continuous temperature (478)</b>
+  <label>Mode <select id="tempMode" data-k="tempMode"><option value="0">Auto</option><option value="1">Off</option></select></label>
+  <label>Freq <input type="number" id="tempFreq" data-k="tempFreq" value="60"></label>
+  <label>Start <input type="time" id="tempStart" data-k="tempStart" value="00:00"></label>
+  <label>End <input type="time" id="tempEnd" data-k="tempEnd" value="23:59"></label>
+  <button id="bTempSet" class="go">Set (478)</button><button id="bTempGet">Get (477)</button>
+  <br><b>Real-time HR stream (731)</b>
+  <label><input type="checkbox" id="rtHrOn" data-k="rtHrOn">On</label>
+  <label>Freq <input type="number" id="rtHrFreq" data-k="rtHrFreq" value="5"></label>
+  <label>Auto-off min <input type="number" id="rtHrOver" data-k="rtHrOver" value="30"></label>
+  <button id="bRtSet" class="go">Set (731)</button><button id="bRtGet">Get (730)</button>
+  <br><b>Real-time basic data (164)</b>
+  <button id="bRtDataOn" class="go">Start (164)</button><button id="bRtDataOff">Stop (164)</button>
+  <br><b>Warning thresholds</b> SpO2 warn <input type="checkbox" id="wSpo2On" data-k="wSpo2On"><input type="number" id="wSpo2Val" data-k="wSpo2Val" value="90">
+  <button id="bW752">Get 752</button><button id="bW753" class="go">Set 753</button>
+  · HRV/stress warn <input type="checkbox" id="wHrVOn" data-k="wHrVOn"><input type="number" id="wHrVVal" data-k="wHrVVal" value="80">
+  <button id="bW755">Get 755</button><button id="bW756" class="go">Set 756</button>
+  · Breathing warn <input type="checkbox" id="wBrOn" data-k="wBrOn"><input type="number" id="wBrVal" data-k="wBrVal" value="20">
+  <button id="bW758">Get 758</button><button id="bW759" class="go">Set 759</button><br>
+  HR high/low warn: <input type="checkbox" id="wHrHi" data-k="wHrHi">high <input type="number" id="wHrHiV" data-k="wHrHiV" value="120">
+  <input type="checkbox" id="wHrLo" data-k="wHrLo">low <input type="number" id="wHrLoV" data-k="wHrLoV" value="50">
+  <button id="bW762">Get 762</button><button id="bW763" class="go">Set 763</button>
+  <button id="bW772">Get sport 772</button><button id="bW773" class="go">Set sport 773</button>
+  <br><b>Measure frequency (769)</b> HR <input type="number" id="mfHr" data-k="mfHr" value="10">
+  BR <input type="number" id="mfBr" data-k="mfBr" value="10"> Temp <input type="number" id="mfTemp" data-k="mfTemp" value="60">
+  RRI <input type="number" id="mfRri" data-k="mfRri" value="10"> HRV <input type="number" id="mfHrv" data-k="mfHrv" value="10">
+  SpO2 <input type="number" id="mfSpo2" data-k="mfSpo2" value="10"> <span style="color:#888">(same for awake/asleep in this quick form)</span>
+  <button id="bMfGet">Get (768)</button><button id="bMfSet" class="go">Set (769)</button>
+</div>
+
+<h2>Reminders, sleep, schedules</h2>
+<div class="card">
+  <b>Reminder (shared form)</b>
+  <label><input type="checkbox" id="remOn" data-k="remOn" checked>On</label>
+  <label>Start <input type="time" id="remStart" data-k="remStart" value="08:00"></label>
+  <label>End <input type="time" id="remEnd" data-k="remEnd" value="22:00"></label>
+  <label>Every min <input type="number" id="remFreq" data-k="remFreq" value="60"></label>
+  <label><input type="checkbox" id="remNoon" data-k="remNoon">Lunch break off</label>
+  <label>from <input type="time" id="remNoonS" data-k="remNoonS" value="12:00"></label>
+  <label>to <input type="time" id="remNoonE" data-k="remNoonE" value="13:00"></label><br>
+  <button data-rem="sed" class="go">Sedentary (218)</button><button data-rem="drink" class="go">Drink water (227)</button>
+  <button data-rem="med" class="go">Medication (224)</button><button data-rem="meals" class="go">Meals (472)</button>
+  <button data-rem="wash" class="go">Wash hands (475)</button><br>
+  <button data-remget="217">Get sedentary</button><button data-remget="226">Get drink</button><button data-remget="223">Get medication</button><button data-remget="471">Get meals</button><button data-remget="474">Get wash</button>
+  <hr>
+  <b>Do-not-disturb (230)</b> <label><input type="checkbox" id="dndOn" data-k="dndOn">On</label>
+  <label><input type="checkbox" id="dndSmart" data-k="dndSmart">Smart</label>
+  <label>Start <input type="time" id="dndS" data-k="dndS" value="22:00"></label><label>End <input type="time" id="dndE" data-k="dndE" value="07:00"></label>
+  <button id="bDndSet" class="go">Set</button><button id="bDndGet">Get 229</button>
+  <br><b>Sleep mode (490)</b> <label><input type="checkbox" id="slmOn" data-k="slmOn">On</label>
+  <label>Start <input type="time" id="slmS" data-k="slmS" value="23:00"></label><label>End <input type="time" id="slmE" data-k="slmE" value="07:00"></label>
+  <label><input type="checkbox" id="slmRem" data-k="slmRem">REM</label>
+  <label><input type="checkbox" id="slmSmart" data-k="slmSmart">Smart DND</label>
+  <label><input type="checkbox" id="slmDim" data-k="slmDim">Dim screen</label>
+  <button id="bSlmSet" class="go">Set</button><button id="bSlmGet">Get 489</button><button id="bSlmGet2">Get 492</button>
+  <br><b>Bedtime reminder (511)</b> <label><input type="checkbox" id="bedOn" data-k="bedOn">On</label>
+  <label>Time <input type="time" id="bedT" data-k="bedT" value="22:30"></label>
+  <button id="bBedSet" class="go">Set (511)</button>
+  <br><b>Sleep config (781)</b> minNap <input type="number" id="scNap" data-k="scNap" value="15">
+  maxGap <input type="number" id="scGap" data-k="scGap" value="180">
+  <label><input type="checkbox" id="scDisFine" data-k="scDisFine">disable fine-tune</label>
+  <label><input type="checkbox" id="scDisAuto" data-k="scDisAuto">disable auto-detect</label>
+  <label><input type="checkbox" id="scDisComb" data-k="scDisComb">disable combine</label>
+  longStart <input type="number" id="scLongS" data-k="scLongS" value="0"> longEnd <input type="number" id="scLongE" data-k="scLongE" value="0">
+  <button id="bScSet" class="go">Set</button><button id="bScGet">Get 780</button><button id="bSleepState">Sleep state 779</button>
+  <hr>
+  <b>Alarm clock (221)</b> id <input type="number" id="clkId" data-k="clkId" value="1">
+  <label>Time <input type="time" id="clkT" data-k="clkT" value="07:00"></label>
+  weekdays mask Mon=1..Sun=64 <input type="number" id="clkMask" data-k="clkMask" value="127">
+  <label><input type="checkbox" id="clkEn" data-k="clkEn" checked>Enable</label>
+  <label>Name <input type="text" id="clkName" data-k="clkName" value="Alarm"></label>
+  <label>Label <select id="clkLabel" data-k="clkLabel"><option value="0">Alarm</option><option value="1">Get up</option><option value="2">Meeting</option><option value="3">Appointment</option><option value="4">Dinner</option></select></label>
+  <button id="bClkSet" class="go">Set (221)</button><button id="bClkGet">Get (220)</button>
+  <br><b>Scheduler alert (487)</b> <label>Name <input type="text" id="schName" data-k="schName" value="Alert"></label>
+  <label>Time <input type="time" id="schT" data-k="schT" value="09:00"></label>
+  mask <input type="number" id="schMask" data-k="schMask" value="31"> text <input type="text" id="schText" data-k="schText" value="Hi">
+  <button id="bSchSet" class="go">Set alert (487)</button><button id="bSchGet">Get (486)</button>
+  <br><b>Physiological cycle (245)</b> <label><input type="checkbox" id="phyOn" data-k="phyOn">On</label>
+  <label><input type="checkbox" id="phyRem" data-k="phyRem" checked>Remind</label>
+  advance <input type="number" id="phyAdv" data-k="phyAdv" value="3">
+  cycle days <input type="number" id="phyCycle" data-k="phyCycle" value="28">
+  total <input type="number" id="phyTotal" data-k="phyTotal" value="35">
+  start date <input type="date" id="phyDate" data-k="phyDate">
+  <button id="bPhySet" class="go">Set</button><button id="bPhyGet">Get 244</button>
+</div>
+
+<h2>Screen, vibration, device options</h2>
+<div class="card">
+  <b>Screen setting (248)</b> brightness <input type="number" id="scrBright" data-k="scrBright" value="3">
+  <label><input type="checkbox" id="scrAlways" data-k="scrAlways">Always on</label>
+  duration s <input type="number" id="scrDur" data-k="scrDur" value="15">
+  <label><input type="checkbox" id="scrDbl" data-k="scrDbl">Double-tap wake</label>
+  <button id="bScrSet" class="go">Set</button><button id="bScrGet">Get 247</button>
+  <br><b>Info display (242)</b> mode <select id="infoMode" data-k="infoMode"><option value="0">All day</option><option value="1">Timed</option><option value="2">Off</option></select>
+  dial <select id="infoDial" data-k="infoDial"><option value="0">Pointer</option><option value="1">Number</option></select>
+  <label>Start <input type="time" id="infoS" data-k="infoS" value="08:00"></label><label>End <input type="time" id="infoE" data-k="infoE" value="22:00"></label>
+  <button id="bInfoSet" class="go">Set</button><button id="bInfoGet">Get 241</button>
+  <br><b>Wrist raise (209)</b> mode <select id="wrMode" data-k="wrMode"><option value="0">All day</option><option value="1">Timed</option><option value="2">Off</option><option value="3">Smart</option></select>
+  sensitivity <select id="wrSens" data-k="wrSens"><option value="0">Low</option><option value="1">Mid</option><option value="2">High</option></select>
+  <label>Start <input type="time" id="wrS" data-k="wrS" value="08:00"></label><label>End <input type="time" id="wrE" data-k="wrE" value="22:00"></label>
+  <button id="bWrSet" class="go">Set</button><button id="bWrGet">Get 208</button>
+  <br><b>Vibration</b> intensity <select id="vibMode" data-k="vibMode"><option value="3">Off</option><option value="0">Level 1</option><option value="1">Level 2</option><option value="2">Level 3</option></select>
+  <button id="bVibSet" class="go">Set intensity (233)</button><button id="bVibGet">Get (232)</button>
+  duration <input type="number" id="vibDur" data-k="vibDur" value="3">
+  <button id="bVibDurSet" class="go">Set duration (728)</button><button id="bVibDurGet">Get (727)</button>
+  <br>
+  <label><input type="checkbox" id="optPower" data-k="optPower">Power saving</label><button id="bPowSet" class="go">Set (236)</button><button id="bPowGet">Get 235</button>
+  <label><input type="checkbox" id="optOverlay" data-k="optOverlay">Overlay screen</label><button id="bOvSet" class="go">Set (239)</button><button id="bOvGet">Get 238</button>
+  <label><input type="checkbox" id="optRem" data-k="optRem">Rapid-eye-movement</label><button id="bRemSet" class="go">Set (252)</button><button id="bRemGet">Get 251</button>
+  <label><input type="checkbox" id="optPress" data-k="optPress">Relaxation reminder</label>
+  pressure mode <input type="number" id="pressMode" data-k="pressMode" value="0">
+  <button id="bPressSet" class="go">Set pressure (493)</button>
+  <br><b>Notification settings (496)</b>
+  <label><input type="checkbox" id="ntNoLight" data-k="ntNoLight">No screen light-up</label>
+  vib mode <input type="number" id="ntVib" data-k="ntVib" value="0"> ring mode <input type="number" id="ntRing" data-k="ntRing" value="0">
+  <label><input type="checkbox" id="ntDelay" data-k="ntDelay">Delay reminder</label>
+  <button id="bNtSet" class="go">Set</button><button id="bNtGet">Get 495</button>
+  <br><b>Low-power reminder (767)</b> <label><input type="checkbox" id="lpOn" data-k="lpOn">Enable</label>
+  at % <input type="number" id="lpVal" data-k="lpVal" value="20">
+  <button id="bLpSet" class="go">Set</button><button id="bLpGet">Get 766</button>
+</div>
+
+<h2>Data sync (read from watch)</h2>
+<div class="card">
+  <button id="bDaily112" class="go">Daily history (112)</button>
+  <button id="bSportIds117">Sport ids (117)</button>
+  <button id="bSportStatus96">Sport status (96)</button><br>
+  <label>Date <input type="date" id="fitDate" data-k="fitDate"></label>
+  <label>Type <select id="fitType" data-k="fitType">
+    <option value="0">Daily data</option><option value="1">Sleep</option><option value="2">Continuous HR</option>
+    <option value="3">Offline HR</option><option value="4">Continuous SpO2</option><option value="5">Offline SpO2</option>
+    <option value="6">Continuous pressure</option><option value="7">Offline pressure</option>
+    <option value="8">Continuous temp</option><option value="9">Offline temp</option>
+    <option value="11">Standing</option><option value="12">Activity duration</option>
+  </select></label>
+  <button id="bFit113" class="go">Fetch type/date (113)</button>
+  <button id="bFit115">Fetch alt (115)</button>
+  <div style="color:#888;font-size:12.5px">Big history may stream on the 6f03 channel — watch the log; replies are hex-dumped and SEWear-parsed.</div>
+</div>
+
+<h2>Weather push</h2>
+<div class="card">
+  <label>City <input type="text" id="wCity" data-k="wCity" value="Delhi"></label>
+  now °C <input type="number" id="wNow" data-k="wNow" value="28">
+  low <input type="number" id="wLow" data-k="wLow" value="21"> high <input type="number" id="wHigh" data-k="wHigh" value="33">
+  humidity <input type="number" id="wHum" data-k="wHum" value="40">
+  weather id <input type="number" id="wId" data-k="wId" value="0">
+  wind speed <input type="number" id="wWind" data-k="wWind" value="5">
+  wind info <input type="text" id="wWindInfo" data-k="wWindInfo" value="NW" style="width:80px">
+  rain prob <input type="number" id="wRain" data-k="wRain" value="10">
+  uv <input type="number" id="wUv" data-k="wUv" value="5">
+  wind power <input type="number" id="wPow" data-k="wPow" value="2">
+  visibility <input type="number" id="wVis" data-k="wVis" value="10">
+  <button id="bWx" class="go">Push weather (128)</button>
+</div>
+
+<h2>Read everything / import-export / raw</h2>
+<div class="card">
+  <button id="bReadAll" class="primary">READ ALL SETTINGS (sweep)</button>
+  <button id="bExp">Export form settings</button>
+  <label>Import <input type="file" id="impFile" accept=".json"></label>
+  <br>
+  <input id="cid" type="number" placeholder="cmd id">
+  <input id="chex" type="text" placeholder="payload hex (optional, after id varint)">
+  <button id="bGen">Send raw SEWear</button>
+  <div id="outAll" class="out"></div>
+</div>
+
+<div id="log"></div>
+<div style="margin-top:8px">
+  <button id="bCopy" class="primary">Copy log</button>
+  <button id="bDl">Download log</button>
+  <button id="bClear">Clear log</button>
+</div>
+
+<script>
+"use strict";
+// ================= protocol constants =================
+const SVC_PROTO = "16186f00-0000-1000-8000-00807f9b34fb";
+const SVC_AA01  = "0000aa01-0000-1000-8000-00805f9b34fb";
+const CH = i => "16186f0" + i + "-0000-1000-8000-00807f9b34fb";
+const CHUNK = 20;
+const REPLY_TIMEOUT = 12000;
+// SEWear fields: id=1, bindAccount=3, device=4, systemTime=5, userSettings=6, watchFace=7, sporting=8, fitness=9, weather=10, largeFile=11, microFunction=12, notification=13, music=14, settingMenu=15, factory=16, bleConnect=99, errorCode=100
+
+const $ = id => document.getElementById(id);
+const logEl = $("log"), statusEl = $("status"), bannerEl = $("banner");
+let logText = "";
+const lastById = {}; // id -> hex payload of last reply
+function ts(){ const d=new Date(); return d.toTimeString().slice(0,8)+"."+String(d.getMilliseconds()).padStart(3,"0"); }
+function log(s){
+  const line = ts()+" "+s; logText += line+"\n"; logEl.textContent += line+"\n"; logEl.scrollTop = logEl.scrollHeight; console.log(line);
+  try{
+    const base = (location.protocol==="http:"||location.protocol==="https:") ? location.origin : "http://127.0.0.1:8765";
+    fetch(base+"/log", {method:"POST", body:line+"\n", keepalive:true}).catch(()=>{});
+  }catch(e){}
+}
+function setStatus(s){ statusEl.textContent = s; }
+function banner(s){ bannerEl.style.display = s? "block":"none"; bannerEl.innerHTML = s||""; }
+const hex = b => [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0").toUpperCase()).join("");
+const unhex = s => { s=(s||"").replace(/[^0-9a-fA-F]/g,""); if(s.length%2) s+="0"; const o=new Uint8Array(s.length/2); for(let i=0;i<o.length;i++) o[i]=parseInt(s.substr(i*2,2),16); return o; };
+const le16 = (b,o)=>((b[o+1]<<8)|b[o])>>>0; // protocol ints are LITTLE-endian
+function out(id,txt){ const el=$(id); if(el) el.textContent = txt; }
+
+// ================= protobuf encode =================
+function putVarint(arr,v){ v=BigInt.asUintN(64, BigInt(v)); while(true){ let b=Number(v&0x7Fn); v>>=7n; if(v===0n){arr.push(b);break;} arr.push(b|0x80);} }
+function varintArr(v){ const a=[]; putVarint(a,v); return a; }
+function tags(num,wire){ return varintArr((num<<3)|wire); }
+function fv(num,val){ if(!val) return []; return [...tags(num,0), ...varintArr(val)]; }            // varint, 0/false omitted (proto3)
+function fb(num,bytes){ if(bytes==null) return []; return [...tags(num,2), ...varintArr(bytes.length), ...bytes]; } // len-delim, included even when empty
+function fs(num,str){ if(!str) return []; const e=new TextEncoder().encode(str); return [...tags(num,2), ...varintArr(e.length), ...e]; }
+function ff32(num,val){ if(!val) return []; const buf=new DataView(new ArrayBuffer(4)); buf.setFloat32(0,val,true); return [...tags(num,5), ...new Uint8Array(buf.buffer)]; }
+function U8(parts){ const flat=[]; for(const p of parts){ if(p&&p.length) flat.push(...p); } return Uint8Array.from(flat); }
+function sew(id, fieldNum, sub){ const parts=[]; if(id) parts.push(fv(1,id)); if(fieldNum) parts.push(fb(fieldNum, sub||[])); return U8(parts); }
+function sewId(id){ return sew(id,0,null); }
+function settingTime(hm){ // "HH:MM" -> SESettingTime{hour1,minuter2,second3,millisecond4}
+  const m=(hm||"00:00").split(":"); const h=+m[0]||0, mi=+m[1]||0;
+  return U8([fv(1,h), fv(2,mi)]);
+}
+function seTimeDate(y,m,d){ return U8([fv(1,y), fv(2,m), fv(3,d)]); } // SETimeDate year1 month2 day3
+function seTimeFull(dt){ return U8([fv(1,dt.getFullYear()), fv(2,dt.getMonth()+1), fv(3,dt.getDate()), fv(4,dt.getHours()), fv(5,dt.getMinutes()), fv(6,dt.getSeconds())]); } // SETime
+function menu(fieldNum, sub){ return fb(fieldNum, sub); }
+function sewMenu(id, fieldNum, sub){ return sew(id, 15, menu(fieldNum, sub)); } // SEWear.settingMenu=15
+
+// ================= protobuf parse (generic) =================
+function readVarint(b,st){ let r=0n,sh=0n; while(st.i<b.length){ const x=b[st.i++]; r|=BigInt(x&0x7f)<<sh; if(!(x&0x80)) break; sh+=7n;} return r; }
+function parseFields(b){
+  const st={i:0}, out=[];
+  while(st.i<b.length){
+    let t; try{t=readVarint(b,st);}catch(e){break;}
+    const f=Number(t>>3n), w=Number(t&7n); const item={f,w};
+    try{
+      if(w===0) item.v=readVarint(b,st);
+      else if(w===2){ const l=Number(readVarint(b,st)); item.b=b.subarray(st.i, st.i+l); st.i+=l; }
+      else if(w===1){ item.b=b.subarray(st.i, st.i+8); st.i+=8; }
+      else if(w===5){ item.b=b.subarray(st.i, st.i+4); st.i+=4; }
+      else break;
+    }catch(e){ break; }
+    out.push(item);
+  }
+  return out;
+}
+function protoId(b){ for(const it of parseFields(b)){ if(it.f===1&&it.w===0) return Number(it.v); } return 0; }
+function findField(b, num){ return parseFields(b).find(x=>x.f===num); }
+function dumpProto(b,depth=1){
+  let out="";
+  for(const it of parseFields(b)){
+    out+="\n"+" ".repeat(depth*2)+"f"+it.f+" w"+it.w;
+    if(it.w===0) out+=" = "+it.v.toString();
+    else if(it.b){
+      const asc=[...it.b].every(c=>c>=0x20&&c<=0x7e)? new TextDecoder().decode(it.b):null;
+      out+=" len="+it.b.length+" hex="+hex(it.b)+(asc&&it.b.length?` str="${asc}"`:"");
+      if(depth<2 && it.b.length>0 && looksProto(it.b)) out+=dumpProto(it.b,depth+1);
+    }
+  }
+  return out;
+}
+function looksProto(b){ const st={i:0}; let g=0; try{ while(st.i<b.length && g++<50){ const t=readVarint(b,st),f=Number(t>>3n),w=Number(t&7n);
+  if(f===0||f>20000) return false;
+  if(w===0) readVarint(b,st); else if(w===2){ st.i+=Number(readVarint(b,st)); if(st.i>b.length) return false; }
+  else if(w===1) st.i+=8; else if(w===5) st.i+=4; else return false; } return st.i===b.length&&g>0; }catch(e){ return false; } }
+
+// friendly decoders
+function decodeDeviceInfo(p){
+  let s="";
+  const dev = findField(p,4); if(!dev||!dev.b) return " (no device field)";
+  const info = findField(dev.b,1); if(!info||!info.b) { s+=" device fields:"+dumpProto(dev.b); return s; }
+  const F={}; for(const it of parseFields(info.b)) F[it.f]=it;
+  const str=f=>F[f]&&F[f].b? new TextDecoder().decode(F[f].b):"-";
+  const macStr = F[3]&&F[3].b ? ([...F[3].b].every(c=>c>=0x20&&c<=0x7e) ? str(3) : [...F[3].b].map(x=>x.toString(16).padStart(2,"0").toUpperCase()).join(":")) : "-";
+  let batt="(emp?)";
+  if(F[5]&&F[5].b){ const BF={}; for(const it of parseFields(F[5].b)) BF[it.f]=it; batt=(BF[1]&&BF[1].v!==undefined?BF[1].v+"%":"-")+" chargeEnum="+(BF[2]&&BF[2].v!==undefined?BF[2].v:"-"); }
+  s += "\n firmware: "+str(1)+"\n equipment: "+str(2)+"\n mac: "+macStr+
+       "\n serial: "+str(4)+"\n battery: "+batt+
+       "\n cameraSwitch: "+(F[6]&&F[6].v!==undefined?F[6].v:"-")+"\n disconnectReason: "+(F[8]&&F[8].v!==undefined?F[8].v:"-")+
+       "\n disconnectTs: "+(F[9]&&F[9].v!==undefined?F[9].v:"-")+"\n sppSupport: "+(F[10]&&F[10].v!==undefined?F[10].v:"-");
+  return s;
+}
+function decodeBattery(p){
+  const dev=findField(p,4); if(!dev||!dev.b) return " (no device field)";
+  const bs=findField(dev.b,2); if(!bs||!bs.b) return " device:"+dumpProto(dev.b);
+  const F={}; for(const it of parseFields(bs.b)) F[it.f]=it;
+  return "\n battery level: "+(F[1]&&F[1].v!==undefined?F[1].v+"%":"-")+" chargeEnum(f2): "+(F[2]&&F[2].v!==undefined?F[2].v:"-")+" lidStatus(f3): "+(F[3]&&F[3].v!==undefined?F[3].v:"-");
+}
+function decodeProfile(p){
+  const us=findField(p,6); if(!us||!us.b) return " (no userSettings field)";
+  let s="\n languageId="+(findField(us.b,1)?.v??"-")+" unitType="+(findField(us.b,3)?.v??"-")+" tempType="+(findField(us.b,4)?.v??"-");
+  const pr=findField(us.b,5); if(pr&&pr.b){
+    const names={1:"height",2:"weight(float bits)",3:"birth",4:"age",5:"sex",6:"maxHr",7:"goalCal",8:"goalStep",9:"goalDist",10:"goalStand",11:"wearMode",12:"goalSleepMin",13:"actDurGoal",18:"userName"};
+    s+="\n profile:";
+    for(const it of parseFields(pr.b)){
+      if(it.w===0) s+="\n  "+(names[it.f]||("f"+it.f))+"="+it.v;
+      else if(it.b) s+="\n  "+(names[it.f]||("f"+it.f))+"="+([...it.b].every(c=>c>=0x20&&c<=0x7e)? new TextDecoder().decode(it.b):hex(it.b));
+    }
+  }
+  return s;
+}
+const FITNESS_TYPES=["DAILY_DATA","SLEEP_DATA","CONTINUOUS_HR","OFFLINE_HR","CONTINUOUS_SPO2","OFFLINE_SPO2","CONTINUOUS_PRESSURE","OFFLINE_PRESSURE","CONTINUOUS_TEMP","OFFLINE_TEMP","OFFLINE_ECG","STANDING","ACTIVITY_DURATION","EXAMINATION","GOMORE_ACTIVITY","GOMORE_SLEEP_RESULT","GOMORE_SLEEPNAP","GOMORE_HEALTH_SCORE","GOMORE_SEDENTARY","GOMORE_RESPIRATORY","GOMORE_AUTOSPORT","GOMORE_BODYBATTERY","GOMORE_STRESS","RING_BATTERY","CONTINUOUS_RRI","HR_SPORT_5MIN","SLEEP_RRI","SLEEP_HRV"];
+function packedVals(b){ const st={i:0},o=[]; try{ while(st.i<b.length) o.push(Number(readVarint(b,st))); }catch(e){} return o; }
+function decodeFitness(id,p){
+  const fit=findField(p,9); if(!fit||!fit.b) return "";
+  let s="";
+  if(id===112){
+    const lst=findField(fit.b,2);
+    if(lst&&lst.b){
+      const types=[];
+      for(const it of parseFields(lst.b)){
+        if(it.f===1&&it.b){ const tid=findField(it.b,2); const tv=tid&&tid.v!==undefined?Number(tid.v):-1; types.push(tv>=0?(FITNESS_TYPES[tv]||("type"+tv))+"("+tv+")":"?"); }
+      }
+      s+="\n available fitness types for date: "+types.join(", ");
+    }
+    return s;
+  }
+  const daily=findField(fit.b,4);
+  if(daily&&daily.b){
+    const names={2:"stepsFreq",4:"distFreq",6:"calFreq",8:"hBA",9:"todaySteps",10:"todayCalorie",11:"todaySleep",12:"todayOuraCal",13:"todaySportCal"};
+    for(const it of parseFields(daily.b)){
+      if(it.w===0) s+="\n  "+(names[it.f]||("f"+it.f))+"="+it.v;
+      else if(it.b){
+        const vals=packedVals(it.b); const nz=vals.map((v,i)=>[i,v]).filter(x=>x[1]);
+        s+="\n  f"+it.f+" packed n="+vals.length+" sum="+vals.reduce((a,c)=>a+c,0)+(nz.length?(" nonzero="+nz.map(x=>x[0]+":"+x[1]).slice(0,14).join(" ")):"");
+      }
+    }
+  }
+  return s;
+}
+function friendly(id,p){
+  try{
+    if(id===32) return decodeDeviceInfo(p);
+    if(id===33) return decodeBattery(p);
+    if(id===70||id===68) return decodeProfile(p);
+    if(id===112||id===113) return decodeFitness(id,p);
+  }catch(e){}
+  return "";
+}
+
+// ================= BLE core =================
+let device=null, server=null, chars={}, notifyStarted=false;
+let writeChain = Promise.resolve();
+let txPayload=null, txTotal=0, txChunkSize=CHUNK;
+let rxTotal=0, rxChunks=null;
+let rx3=null, rx3full=[];
+const pending = new Map();
+
+function enqueueWrite(ch, data, label){
+  writeChain = writeChain.then(async()=>{
+    try{
+      if(ch.writeWithoutResponse) await ch.writeWithoutResponse(data);
+      else await ch.writeValue(data);
+      log(`WRITE ${label} len=${data.length} hex=${hex(data)}`);
+    }catch(e){ log("WRITE FAIL "+label+" "+e); }
+  });
+  return writeChain;
+}
+async function connect(){
+  if(!navigator.bluetooth){ banner("Web Bluetooth not available. Open this .html in <b>Chrome</b>, or use http://localhost:8765/"); log("navigator.bluetooth MISSING"); return false; }
+  try{
+    log("requestDevice NF prefix...");
+    device = await navigator.bluetooth.requestDevice({ filters:[{namePrefix:"NF"}], optionalServices:[SVC_PROTO, SVC_AA01] });
+    log("device chosen: name="+device.name+" id="+device.id);
+    device.addEventListener("gattserverdisconnected", ()=>{ setStatus("disconnected"); log("GATT disconnected event"); server=null; notifyStarted=false; chars={}; });
+    setStatus("connecting...");
+    server = await device.gatt.connect();
+    log("GATT connected");
+    let services=[];
+    try{ services = await server.getPrimaryServices(); }catch(e){ log("getPrimaryServices failed: "+e); }
+    for(const s of services){
+      log(" service "+s.uuid);
+      try{ for(const c of await s.getCharacteristics()){
+        const p=c.properties;
+        log(`   char ${c.uuid} read=${p.read} write=${p.write} writeNoResp=${p.writeWithoutResponse} notify=${p.notify}`);
+      }}catch(e){ log("  getCharacteristics failed: "+e); }
+    }
+    const proto = await server.getPrimaryService(SVC_PROTO);
+    for(let i=1;i<=5;i++) chars["0"+i] = await proto.getCharacteristic(CH(i));
+    try{ const aa = await server.getPrimaryService(SVC_AA01); chars.aa03 = await aa.getCharacteristic("0000aa03-0000-1000-8000-00805f9b34fb"); }
+    catch(e){ log("aa01/aa03 not found (ok): "+e.message); }
+    setStatus("connected: "+(device.name||device.id));
+    return true;
+  }catch(e){ log("connect failed: "+e); setStatus("connect failed"); return false; }
+}
+async function enableNotifyAll(){
+  if(notifyStarted) return;
+  for(const k of ["01","02","03","04","05","aa03"].filter(k=>chars[k])){
+    const ch = chars[k];
+    try{
+      await ch.startNotifications();
+      ch.addEventListener("characteristicvaluechanged", ev=>handleNotify(k, new Uint8Array(ev.target.value.buffer)));
+      log("notify ON "+k);
+    }catch(e){ log("notify ON FAIL "+k+": "+e); }
+  }
+  notifyStarted = true;
+}
+async function ensureConnected(){
+  if(!server){ if(!await connect()) return false; }
+  await enableNotifyAll();
+  return true;
+}
+
+// TX (app -> watch on 6f02)
+function sendPayload(payload){
+  txPayload = payload;
+  txTotal = Math.max(1, Math.ceil(payload.length / txChunkSize));
+  log(`TX announce totalChunks=${txTotal} payload=${hex(payload)}`);
+  return enqueueWrite(chars["02"], new Uint8Array([0,0,0,0,txTotal&0xFF,(txTotal>>8)&0xFF]), "tx-announce");
+}
+function sendTxChunks(){
+  for(let i=1;i<=txTotal;i++){
+    const part = txPayload.subarray((i-1)*txChunkSize, i*txChunkSize);
+    const pkt = new Uint8Array(part.length+2);
+    pkt[0]=i&0xFF; pkt[1]=(i>>8)&0xFF;
+    pkt.set(part,2);
+    enqueueWrite(chars["02"], pkt, "tx-chunk "+i+"/"+txTotal);
+  }
+}
+function resendTxChunk(idx){
+  const part = txPayload.subarray((idx-1)*txChunkSize, idx*txChunkSize);
+  const pkt = new Uint8Array(part.length+2); pkt[0]=idx&0xFF; pkt[1]=(idx>>8)&0xFF; pkt.set(part,2);
+  enqueueWrite(chars["02"], pkt, "tx-resend "+idx);
+}
+
+// RX (watch -> SEWear on 6f01; big data on 6f03)
+function resolvePending(id, full){
+  const pend = pending.get(id) || pending.get(-1);
+  if(pend){ clearTimeout(pend.timer); pending.delete(id); pend.resolve(full); }
+}
+function handleNotify(k, v){
+  log(`NOTIFY ${k} len=${v.length} hex=${hex(v)}`);
+  if(k==="02"){
+    if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===1&&v[3]===1) { log(" TX ready -> send chunks"); if(txPayload) sendTxChunks(); }
+    else if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===1&&v[3]===3) log(" TX done-ack(3)");
+    else if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===1&&v[3]===2) log(" TX busy");
+    else if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===1&&v[3]===5){ const lost=le16(v,4); log(" TX lost chunk "+lost+" -> resend"); if(txPayload) resendTxChunk(lost); }
+    else if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===1&&v[3]===0) log(" TX ack(0)");
+  } else if(k==="01"){
+    if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===0&&v[3]===0){
+      rxTotal = le16(v,4); rxChunks = new Array(rxTotal).fill(null);
+      log(` RX announce total=${rxTotal} -> ready`);
+      enqueueWrite(chars["01"], new Uint8Array([0,0,1,1,0,0]), "rx-ready");
+      return;
+    }
+    if(v.length<2 || !rxChunks){ log(" RX chunk before announce"); return; }
+    const cur = le16(v,0);
+    if(cur<1 || cur>rxTotal){ log(" RX bad cur="+cur); return; }
+    rxChunks[cur-1] = v.subarray(2);
+    log(` RX chunk ${cur}/${rxTotal}`);
+    if(rxChunks.every(c=>c!==null)){
+      const full = new Uint8Array(rxChunks.reduce((a,c)=>a+c.length,0));
+      let p=0; for(const c of rxChunks){ full.set(c,p); p+=c.length; }
+      enqueueWrite(chars["01"], new Uint8Array([0,0,1,0,0,0]), "rx-done-ack");
+      const id = protoId(full);
+      lastById[id]=hex(full);
+      log(`RX COMPLETE id=${id} len=${full.length} hex=${hex(full)}`);
+      log("RX SEWear dump:"+dumpProto(full));
+      const fr=friendly(id,full); if(fr) log("RX decoded:"+fr);
+      resolvePending(id, full);
+      rxChunks=null; rxTotal=0;
+    }
+  } else if(k==="03"){
+    // big-data channel: announce {0,0,0,0,totalLE,0}; chunks curLE prefix; first chunk has extra [totalSegsPkts, segIdx] header (6B)
+    if(v.length>=6 && v[0]===0&&v[1]===0&&v[2]===0&&v[3]===0){
+      const tot=le16(v,4); rx3={total:tot, chunks:new Array(tot).fill(null), segPkts:0, segIdx:0};
+      log(` RX03 announce total=${tot} -> ready`);
+      enqueueWrite(chars["03"], new Uint8Array([0,0,1,1,0,0]), "rx03-ready");
+      return;
+    }
+    if(!rx3 || v.length<2){ log(" RX03 chunk before announce"); return; }
+    const cur=le16(v,0);
+    let data=v.subarray(2);
+    if(cur===1 && v.length>=6){ rx3.segPkts=le16(v,2); rx3.segIdx=le16(v,4); data=v.subarray(6); log(` RX03 segPkts=${rx3.segPkts} segIdx=${rx3.segIdx}`); }
+    if(cur>=1 && cur<=rx3.total) rx3.chunks[cur-1]=data;
+    log(` RX03 chunk ${cur}/${rx3.total}`);
+    const need = rx3.segPkts || rx3.total;
+    if(rx3.chunks.slice(0,need).every(c=>c!==null) && cur>=need){
+      const seg=new Uint8Array(rx3.chunks.slice(0,need).reduce((a,c)=>a+(c?c.length:0),0));
+      let p=0; for(const c of rx3.chunks.slice(0,need)) if(c){ seg.set(c,p); p+=c.length; }
+      rx3full.push(seg);
+      log(`RX03 SEGMENT complete segIdx=${rx3.segIdx} len=${seg.length} hex=${hex(seg)}`);
+      log("RX03 seg dump:"+dumpProto(seg));
+      enqueueWrite(chars["03"], new Uint8Array([0,0,1,0,0,0]), "rx03-seg-ack");
+      rx3=null;
+      const full=new Uint8Array(rx3full.reduce((a,c)=>a+c.length,0)); let q=0; for(const c of rx3full){ full.set(c,q); q+=c.length; }
+      if(full.length){
+        const id=protoId(full); lastById[id]=hex(full);
+        log(`RX03 FULL id=${id} len=${full.length}`); log("RX03 full dump:"+dumpProto(full));
+        resolvePending(id, full);
+      }
+    }
+  }
+}
+
+// commands (serialized)
+let cmdChain = Promise.resolve();
+function sendCmd(id, payload, timeout=REPLY_TIMEOUT){
+  const run = ()=>sendCmdNow(id, payload, timeout);
+  const p = cmdChain.then(run, run);
+  cmdChain = p.catch(()=>{});
+  return p;
+}
+function sendCmdNow(id, payload, timeout){
+  return new Promise(resolve=>{
+    const timer = setTimeout(()=>{ pending.delete(id); log(`CMD TIMEOUT id=${id} (${timeout}ms)`); resolve(null); }, timeout);
+    pending.set(id, {resolve, timer});
+    log(`SEND cmd id=${id} payload=${hex(payload)}`);
+    sendPayload(payload);
+  });
+}
+const cmd0payload = ()=> sew(0, 99, []); // SEWear{bleConnectParmeterConfig{phoneType=ANDROID(0)=default}} = 9A0600
+async function autoPair(){
+  banner("");
+  if(!await ensureConnected()) return;
+  let r = await sendCmd(0, cmd0payload());
+  if(!r){
+    banner("No reply to Cmd0. If the watch was just reset, it needs bonding first: pair <b>NF 2</b> in Android Bluetooth settings and tap <b>Yes</b> on the watch (or use the backup NoiseClient app, which triggers bonding), then tap AUTO again.");
+    log("cmd0 silent -> likely needs bonding (see banner)");
+    return;
+  }
+  log("cmd0 OK -> sync time + DevInfo + Battery + Profile");
+  await sendCmd(48, timeSyncPayload($("tf24").checked));
+  const di = await sendCmd(32, sewId(32)); if(di) out("outDevice","DevInfo:"+friendly(32,di));
+  const bt = await sendCmd(33, sewId(33)); if(bt) out("outDevice",$("outDevice").textContent+decodeBattery(bt));
+  const pr = await sendCmd(70, sewId(70)); if(pr) out("outProfile","Profile:"+friendly(70,pr));
+  log("AUTO sequence done");
+}
+function timeSyncPayload(is24, id){
+  const now=new Date();
+  const tzQuarters = -now.getTimezoneOffset()/15;
+  const timeSet = U8([fv(3, is24?1:0), fv(1, Math.floor(now.getTime()/1000)), fv(2, tzQuarters)]); // SETimeSet{timestamp1, offset2, timeFormat3}
+  return sew(id||48, 5, fb(1, timeSet)); // SEWear.systemTime=5 {time_set=1}
+}
+
+// ================= helpers for forms =================
+const val = id => $(id).value;
+const num = id => { const v=parseInt($(id).value,10); return isNaN(v)?0:v; };
+const chk = id => $(id).checked;
+function reminderSub(withNoon){
+  const parts=[fv(1, chk("remOn")?1:0), fb(2, settingTime(val("remStart"))), fb(3, settingTime(val("remEnd"))), fv(4, num("remFreq"))];
+  if(withNoon){ parts.push(fv(5, chk("remNoon")?1:0), fb(6, settingTime(val("remNoonS"))), fb(7, settingTime(val("remNoonE")))); }
+  return U8(parts);
+}
+const REMMAP = { sed:[218,4,true], drink:[227,7,true], med:[224,6,false], meals:[472,21,false], wash:[475,22,true] };
+
+// ================= UI wiring =================
+$("bAuto").onclick = autoPair;
+$("bConn").onclick = async()=>{ await ensureConnected(); };
+$("bDisc").onclick = ()=>{ try{ server && server.disconnect(); }catch(e){} server=null; notifyStarted=false; chars={}; rx3full=[]; setStatus("disconnected"); log("disconnected by user"); };
+
+$("b32").onclick = async()=>{ if(await ensureConnected()){ const r=await sendCmd(32, sewId(32)); if(r) out("outDevice","DevInfo:"+friendly(32,r)); } };
+$("b33").onclick = async()=>{ if(await ensureConnected()){ const r=await sendCmd(33, sewId(33)); if(r) out("outDevice","Battery:"+decodeBattery(r)); } };
+$("b34").onclick = async()=>{ if(await ensureConnected()) await sendCmd(34, sewId(34)); };
+$("bFind").onclick = async()=>{ if(await ensureConnected()){ log("find watch pulse (161)"); await sendCmd(161, sewId(161), 4000); } };
+$("b161no").onclick = async()=>{ if(await ensureConnected()) await sendCmd(170, sewId(170), 4000); };
+
+$("bTime").onclick = async()=>{ if(await ensureConnected()) await sendCmd(48, timeSyncPayload(chk("tf24"))); };
+$("bTimeFmt").onclick = async()=>{ if(await ensureConnected()) await sendCmd(49, timeSyncPayload(chk("tf24"), 49)); };
+$("bLang").onclick = async()=>{ if(await ensureConnected()) await sendCmd(64, sew(64, 6, fv(1, num("langId")))); };
+$("bLangGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(65, sewId(65)); };
+$("bTemp").onclick = async()=>{ if(await ensureConnected()) await sendCmd(67, sew(67, 6, fv(4, num("tempUnit")))); };
+$("bUnit").onclick = async()=>{ if(await ensureConnected()) await sendCmd(66, sew(66, 6, fv(3, num("unitType")))); };
+$("bProfGet").onclick = async()=>{ if(await ensureConnected()){ const r=await sendCmd(70, sewId(70)); if(r) out("outProfile","Profile:"+friendly(70,r)); } };
+$("bProfSet").onclick = async()=>{
+  if(!await ensureConnected()) return;
+  const parts=[
+    fv(1,num("pHeight")), ff32(2, parseFloat(val("pWeight"))||0), fv(3,num("pBirth")), fv(4,num("pAge")),
+    fv(5,num("pSex")), fv(6,num("pMaxHr")), fv(7,num("pCalGoal")), fv(8,num("pStepGoal")), fv(9,num("pDistGoal")),
+    fv(10,num("pStandGoal")), fv(12,num("pSleepGoal")), fv(13,num("pActGoal")), fs(18,val("pName")),
+  ];
+  const payload = sew(68, 6, fb(5, U8(parts))); // SEUserSettings{user_profile=5}
+  await sendCmd(68, payload);
+  log("profile set sent; verify with Get profile (70)");
+};
+
+$("bHrGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(214, sewId(214)); };
+$("bHrSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub = U8([fv(1,num("hrMode")), fv(2,num("hrFreq")), fv(3,chk("hrWarn")?1:0), fv(4,num("hrWarnVal")), fv(5,chk("hrSportWarn")?1:0), fv(6,num("hrSportVal")), fv(7,num("hrCont")), fv(8,num("hrLowVal"))]);
+  await sendCmd(215, sewMenu(215,3,sub)); };
+$("bSpo2Get").onclick = async()=>{ if(await ensureConnected()) await sendCmd(498, sewId(498)); };
+$("bSpo2Set").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub = U8([fv(1,num("spo2Mode")), fv(2,num("spo2Freq")), fb(3,settingTime(val("spo2Start"))), fb(4,settingTime(val("spo2End")))]); // SEContinuousBloodOxygenSetting mode1 freq2 start3 end4 - check field order vs proto list (end4 start3 in file listing: 4:end 2:freq 1:mode 3:start) OK
+  await sendCmd(499, sewMenu(499,30,sub)); };
+$("bTempGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(477, sewId(477)); };
+$("bTempSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub = U8([fv(1,num("tempMode")), fv(2,num("tempFreq")), fb(3,settingTime(val("tempStart"))), fb(4,settingTime(val("tempEnd")))]);
+  await sendCmd(478, sewMenu(478,23,sub)); };
+$("bRtGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(730, sewId(730)); };
+$("bRtSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub = U8([fv(1,chk("rtHrOn")?1:0), fv(2,num("rtHrFreq")), fv(3,num("rtHrOver"))]); // SERealTimeHeartRateSettings switch1 freq2 shutdown3
+  await sendCmd(731, sewMenu(731,38,sub)); };
+$("bRtDataOn").onclick = async()=>{ if(await ensureConnected()) await sendCmd(164, sew(164,12,[])); };   // microFunction{basic_data_mode=3: START(0)=default -> empty}
+$("bRtDataOff").onclick = async()=>{ if(await ensureConnected()) await sendCmd(164, sew(164,12, fv(3,1))); }; // STOP=1
+$("bW752").onclick = async()=>{ if(await ensureConnected()) await sendCmd(752, sewId(752)); };
+$("bW753").onclick = async()=>{ if(await ensureConnected()) await sendCmd(753, sewMenu(753,50, U8([fv(1,chk("wSpo2On")?1:0), fv(2,num("wSpo2Val"))]))); };
+$("bW755").onclick = async()=>{ if(await ensureConnected()) await sendCmd(755, sewId(755)); };
+$("bW756").onclick = async()=>{ if(await ensureConnected()) await sendCmd(756, sewMenu(756,51, U8([fv(1,chk("wHrVOn")?1:0), fv(2,num("wHrVVal"))]))); };
+$("bW758").onclick = async()=>{ if(await ensureConnected()) await sendCmd(758, sewId(758)); };
+$("bW759").onclick = async()=>{ if(await ensureConnected()) await sendCmd(759, sewMenu(759,52, U8([fv(1,chk("wBrOn")?1:0), fv(2,num("wBrVal"))]))); };
+$("bW762").onclick = async()=>{ if(await ensureConnected()) await sendCmd(762, sewId(762)); };
+$("bW763").onclick = async()=>{ if(await ensureConnected()) await sendCmd(763, sewMenu(763,53, U8([fv(1,chk("wHrHi")?1:0), fv(2,num("wHrHiV")), fv(3,chk("wHrLo")?1:0), fv(4,num("wHrLoV"))]))); };
+$("bW772").onclick = async()=>{ if(await ensureConnected()) await sendCmd(772, sewId(772)); };
+$("bW773").onclick = async()=>{ if(await ensureConnected()) await sendCmd(773, sewMenu(773,59, U8([fv(1,chk("wHrHi")?1:0), fv(2,num("wHrHiV")), fv(3,chk("wHrLo")?1:0), fv(4,num("wHrLoV"))]))); };
+$("bMfGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(768, sewId(768)); };
+$("bMfSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const one = U8([fv(1,num("mfHr")), fv(2,num("mfBr")), fv(3,num("mfTemp")), fv(4,num("mfRri")), fv(5,num("mfHrv")), fv(6,num("mfSpo2"))]);
+  const sub = U8([fb(1,one), fb(2,one)]); // SEConfigMeasureFerquency in_sleep1 none_sleep2 (field names from builder setters)
+  await sendCmd(769, sewMenu(769,56,sub)); };
+
+document.querySelectorAll("[data-rem]").forEach(b=>b.onclick=async()=>{
+  const [id,field,withNoon]=REMMAP[b.dataset.rem];
+  if(await ensureConnected()) await sendCmd(id, sewMenu(id, field, reminderSub(withNoon)));
+});
+document.querySelectorAll("[data-remget]").forEach(b=>b.onclick=async()=>{ const id=+b.dataset.remget; if(await ensureConnected()) await sendCmd(id, sewId(id)); });
+
+$("bDndGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(229, sewId(229)); };
+$("bDndSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,chk("dndOn")?1:0), fb(2,settingTime(val("dndS"))), fb(3,settingTime(val("dndE"))), fv(4,chk("dndSmart")?1:0)]); // SEDoNotDisturbMode switch1 start2 end3 smart4
+  await sendCmd(230, sewMenu(230,8,sub)); };
+$("bSlmGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(489, sewId(489)); };
+$("bSlmGet2").onclick = async()=>{ if(await ensureConnected()) await sendCmd(492, sewId(492)); };
+$("bSlmSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,chk("slmOn")?1:0), fb(2,settingTime(val("slmS"))), fb(3,settingTime(val("slmE"))), fv(4,chk("slmRem")?1:0), fv(5,chk("slmSmart")?1:0), fv(6,chk("slmDim")?1:0)]); // SESleepMode switch1 start2 end3 rem4 smart5 dim6
+  await sendCmd(490, sewMenu(490,27,sub)); };
+$("bBedSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(511, sewMenu(511,34, U8([fv(1,chk("bedOn")?1:0), fb(2,settingTime(val("bedT")))]))); };
+$("bScGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(780, sewId(780)); };
+$("bSleepState").onclick = async()=>{ if(await ensureConnected()) await sendCmd(779, sewId(779)); };
+$("bScSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,num("scNap")), fv(2,num("scGap")), fv(3,chk("scDisFine")?1:0), fv(4,chk("scDisAuto")?1:0), fv(5,chk("scDisComb")?1:0), fv(6,num("scLongS")), fv(7,num("scLongE"))]); // SE_SleepConfig 1..7
+  await sendCmd(781, sewMenu(781,64,sub)); };
+$("bClkGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(220, sewId(220)); };
+$("bClkSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const data=U8([fb(1,settingTime(val("clkT"))), fv(2,num("clkMask")), fv(3,chk("clkEn")?1:0), fs(4,val("clkName")), fv(5,num("clkLabel"))]); // SEClockInfo.SEData time1 weekDays2 enable3 name4 label5
+  const one=U8([fv(1,num("clkId")), fb(2,data)]); // SEClockInfo id1 data2
+  const list=fb(1,one); // SEList list=1 repeated
+  await sendCmd(221, sewMenu(221,5,list)); };
+$("bSchGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(486, sewId(486)); };
+$("bSchSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const alert=U8([fs(1,val("schName")), fb(2,settingTime(val("schT"))), fv(3,num("schMask")), fs(4,val("schText"))]); // SEAlert name1 time2 repeat3 text4
+  const item=U8([fv(1,0), fb(2,alert)]); // SESchedulerReminder type1=ALERT(0) alert2 (0 omitted in fv -> type0 default)
+  const list=fb(1,item);
+  await sendCmd(487, sewMenu(487,26,list)); };
+$("bPhyGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(244, sewId(244)); };
+$("bPhySet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const dp=(val("phyDate")||"2026-01-01").split("-");
+  const sub=U8([fv(1,chk("phyRem")?1:0), fv(2,num("phyAdv")), fv(3,num("phyTotal")), fv(4,num("phyCycle")), fb(5,seTimeDate(+(dp[0]||2026),+(dp[1]||1),+(dp[2]||1))), fv(7,chk("phyOn")?1:0)]); // SEPhysiologicalCycle remind1 advance2 total3 cycle4 start5 switch7 (preset6 skipped)
+  await sendCmd(245, sewMenu(245,13,sub)); };
+
+$("bScrGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(247, sewId(247)); };
+$("bScrSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,num("scrBright")), fv(2,chk("scrAlways")?1:0), fv(3,num("scrDur")), fv(4,chk("scrDbl")?1:0)]); // SEScreenSetting brightness1 always2 duration3 double4
+  await sendCmd(248, sewMenu(248,14,sub)); };
+$("bInfoGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(241, sewId(241)); };
+$("bInfoSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,num("infoMode")), fb(2,settingTime(val("infoS"))), fb(3,settingTime(val("infoE"))), fv(4,num("infoDial"))]); // SEInformationScreenDisplay timing1 start2 end3 dial4
+  await sendCmd(242, sewMenu(242,12,sub)); };
+$("bWrGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(208, sewId(208)); };
+$("bWrSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,num("wrMode")), fb(2,settingTime(val("wrS"))), fb(3,settingTime(val("wrE"))), fv(4,num("wrSens"))]); // SEWristScreen timing1 start2 end3 sensitivity4
+  await sendCmd(209, sewMenu(209,1,sub)); };
+$("bVibGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(232, sewId(232)); };
+$("bVibSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(233, sewMenu(233,9, fv(9,num("vibMode")))); }; // builder sets vibrationIntensityMode on SESettingMenu itself: field9 is mode on menu, nested? builder: SESettingMenu.setVibrationIntensityMode -> sewMenu(233,9,...) wrong nesting; fix below via direct sew
+$("bVibDurGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(727, sewId(727)); };
+$("bVibDurSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(728, sew(728,15, fv(37,num("vibDur")))); };
+$("bPowGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(235, sewId(235)); };
+$("bPowSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(236, sewMenu(236,10, fv(1,chk("optPower")?1:0))); };
+$("bOvGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(238, sewId(238)); };
+$("bOvSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(239, sewMenu(239,11, fv(1,chk("optOverlay")?1:0))); };
+$("bRemGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(251, sewId(251)); };
+$("bRemSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(252, sewMenu(252,15, fv(1,chk("optRem")?1:0))); };
+$("bPressSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(493, sewMenu(493,28, U8([fv(1,num("pressMode")), fv(2,chk("optPress")?1:0)]))); };
+$("bNtGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(495, sewId(495)); };
+$("bNtSet").onclick = async()=>{ if(!await ensureConnected()) return;
+  const sub=U8([fv(1,chk("ntNoLight")?1:0), fv(2,num("ntVib")), fv(3,num("ntRing")), fv(4,chk("ntDelay")?1:0)]); // SENotificationSettings notice1 vib2 ring3 delay4
+  await sendCmd(496, sewMenu(496,29,sub)); };
+$("bLpGet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(766, sewId(766)); };
+$("bLpSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(767, sewMenu(767,55, U8([fv(1,chk("lpOn")?1:0), fv(2,num("lpVal"))]))); };
+
+// fix vibration intensity: SESettingMenu field 9 is the enum directly on the menu message
+$("bVibSet").onclick = async()=>{ if(await ensureConnected()) await sendCmd(233, sew(233, 15, fv(9, num("vibMode")))); };
+
+$("bDaily112").onclick = async()=>{ if(await ensureConnected()) await sendCmd(112, sewId(112), 20000); };
+$("bSportIds117").onclick = async()=>{ if(await ensureConnected()) await sendCmd(117, sewId(117), 20000); };
+$("bSportStatus96").onclick = async()=>{ if(await ensureConnected()) await sendCmd(96, sewId(96), 8000); };
+function fitnessTypePayload(id){
+  const dp=(val("fitDate")||new Date().toISOString().slice(0,10)).split("-");
+  const t=U8([fv(1,+(dp[0]||2026)),fv(2,+(dp[1]||1)),fv(3,+(dp[2]||1))]); // SETimeDate as time? SEFitnessTypeId.time is SETime full - use date at midnight via seTimeFull below
+  const dt=new Date((val("fitDate")||new Date().toISOString().slice(0,10))+"T00:00:00");
+  const typeId=U8([fb(1, seTimeFull(dt)), fv(2, num("fitType"))]); // SEFitnessTypeId{time1, fitness_function_type2}
+  return sew(id, 9, fb(1, typeId)); // SEWear.fitness=9 {fitness_type_id=1}
+}
+$("bFit113").onclick = async()=>{ if(await ensureConnected()){ rx3full=[]; await sendCmd(113, fitnessTypePayload(113), 30000); } };
+$("bFit115").onclick = async()=>{ if(await ensureConnected()){ rx3full=[]; await sendCmd(115, fitnessTypePayload(115), 30000); } };
+
+$("bWx").onclick = async()=>{ if(!await ensureConnected()) return;
+  const wid=U8([fb(1, seTimeFull(new Date())), fs(2,val("wCity")), fs(3,val("wCity"))]); // SEWeatherId pub_time1 city2 location3
+  const data=U8([fv(1,num("wNow")), fv(2,num("wLow")), fv(3,num("wHigh")), fv(4,num("wHum")), fv(5,num("wId")), fs(6,""), fv(7,num("wWind")), fs(8,val("wWindInfo")), fv(9,num("wRain")), fv(10,num("wUv")), fv(11,num("wPow")), fv(12,num("wVis"))]); // hourly SEData
+  const list=fb(1,data);
+  const hourly=U8([fb(1,wid), fb(2,list)]);
+  const wx=U8([fb(1,hourly)]); // SEWeather hourly_weather=1
+  await sendCmd(128, sew(128,10,wx)); };
+
+const READALL=[32,33,34,36,16,50,65,70,80,96,112,117,147,167,172,174,184,186,188,208,211,214,217,220,223,226,229,232,235,238,241,244,247,250,251,254,416,418,434,437,471,474,477,480,483,486,489,492,495,498,724,727,730,747,749,752,755,758,762,766,768,772,779,780,4104]; // 4109 removed: firmware-log dump floods the reply channel for minutes
+$("bReadAll").onclick = async()=>{
+  if(!await ensureConnected()) return;
+  log("READALL sweep start ("+READALL.length+" ids, 2.5s each)");
+  let ok=0;
+  for(const id of READALL){
+    const r=await sendCmd(id, sewId(id), 2500);
+    if(r){ ok++; log("READALL id="+id+" OK len="+r.length); }
+  }
+  log("READALL done replies="+ok+"/"+READALL.length);
+  out("outAll","Read-all replies: "+ok+"/"+READALL.length+" (see log)");
+};
+async function testAll(){
+  log("TESTALL START");
+  const step = async(name, fn)=>{ log("TESTALL step: "+name); try{ await fn(); }catch(e){ log("TESTALL step "+name+" EXC "+e); } await new Promise(r=>setTimeout(r,150)); };
+  await step("auto", async()=>{ await $("bAuto").onclick(); });
+  await step("readall-sweep", async()=>{ await $("bReadAll").onclick(); });
+  const writes=["bHrSet","bSpo2Set","bTempSet","bRtSet","bRtDataOn","bW753","bW756","bW759","bW763","bW773","bMfSet","bDndSet","bSlmSet","bBedSet","bScSet","bPhySet","bClkSet","bSchSet","bScrSet","bInfoSet","bWrSet","bVibSet","bVibDurSet","bPowSet","bOvSet","bRemSet","bPressSet","bNtSet","bLpSet","bWx","bFind","b161no"];
+  for(const id of writes){ const el=$(id); if(el && el.onclick) await step(id, async()=>{ await el.onclick(); }); }
+  for(const el of document.querySelectorAll("[data-rem]")){ await step("rem-"+el.dataset.rem, async()=>{ await el.onclick(); }); }
+  await step("profile70-variant", async()=>{ await sendCmd(70, sew(70,6,[]), 6000); });
+  await step("daily112", async()=>{ await $("bDaily112").onclick(); });
+  await step("sport117", async()=>{ await $("bSportIds117").onclick(); });
+  await step("sport96", async()=>{ await $("bSportStatus96").onclick(); });
+  await step("fit113", async()=>{ await $("bFit113").onclick(); });
+  await step("fit115", async()=>{ await $("bFit115").onclick(); });
+  const regets=["bHrGet","bDndGet","bScrGet","bVibGet","bClkGet","bSchGet","bProfGet"];
+  for(const id of regets){ const el=$(id); if(el && el.onclick) await step(id, async()=>{ await el.onclick(); }); }
+  log("TESTALL DONE");
+}
+$("bTestAll").onclick = testAll;
+async function testRetry(){
+  log("RETRY START (timeouts from TESTALL, log-stream congestion suspected)");
+  const step = async(name, fn)=>{ log("RETRY step: "+name); try{ await fn(); }catch(e){ log("RETRY step "+name+" EXC "+e); } await new Promise(r=>setTimeout(r,600)); };
+  await step("auto", async()=>{ await $("bAuto").onclick(); });
+  await step("get238-overlay", async()=>{ await sendCmd(238, sewId(238), 6000); });
+  await step("get244-physio", async()=>{ await sendCmd(244, sewId(244), 6000); });
+  await step("set230-dnd", async()=>{ await $("bDndSet").onclick(); });
+  await step("set245-physio", async()=>{ await $("bPhySet").onclick(); });
+  await step("set221-clock", async()=>{ await $("bClkSet").onclick(); });
+  await step("set487-scheduler", async()=>{ await $("bSchSet").onclick(); });
+  await step("set781-sleepcfg", async()=>{ await $("bScSet").onclick(); });
+  await step("set164-stop", async()=>{ await $("bRtDataOff").onclick(); });
+  await step("profile70-v3", async()=>{ await sendCmd(70, sew(70,6,fb(5,[])), 6000); });
+  await step("get220-clock", async()=>{ await $("bClkGet").onclick(); });
+  await step("get486-scheduler", async()=>{ await $("bSchGet").onclick(); });
+  await step("get229-dnd", async()=>{ await $("bDndGet").onclick(); });
+  await step("get244-physio2", async()=>{ await sendCmd(244, sewId(244), 6000); });
+  log("RETRY DONE");
+}
+$("bRetry").onclick = testRetry;
+$("bExp").onclick = ()=>{
+  const o={}; document.querySelectorAll("[data-k]").forEach(el=>{ o[el.dataset.k]= el.type==="checkbox"? el.checked : el.value; });
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"})); a.download="noiseclient-settings.json"; a.click();
+  log("exported form settings JSON");
+};
+$("impFile").addEventListener("change", async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{
+    const o=JSON.parse(await f.text());
+    document.querySelectorAll("[data-k]").forEach(el=>{ if(el.dataset.k in o){ if(el.type==="checkbox") el.checked=!!o[el.dataset.k]; else el.value=o[el.dataset.k]; } });
+    log("imported form settings from file");
+  }catch(err){ log("import failed: "+err); }
+});
+$("bGen").onclick = async()=>{
+  if(!await ensureConnected()) return;
+  const id=parseInt($("cid").value,10); if(isNaN(id)) return;
+  const extra=unhex($("chex").value);
+  const payload = extra.length? U8([fv(1,id), extra]) : sewId(id);
+  await sendCmd(id, payload, 8000);
+};
+$("bCopy").onclick = async()=>{
+  try{ await navigator.clipboard.writeText(logText); }
+  catch(e){ const ta=document.createElement("textarea"); ta.value=logText; document.body.appendChild(ta); ta.select(); try{document.execCommand("copy");}catch(_){} ta.remove(); }
+  const b=$("bCopy"), old=b.textContent; b.textContent="Copied ✓"; setTimeout(()=>b.textContent=old,1200);
+};
+$("bDl").onclick = ()=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([logText],{type:"text/plain"})); a.download="noiseclient-web.log"; a.click(); };
+$("bClear").onclick = ()=>{ logText=""; logEl.textContent=""; };
+
+// persist form values (localStorage) - lightweight settings memory
+try{
+  const saved=JSON.parse(localStorage.getItem("nzclient-forms")||"{}");
+  document.querySelectorAll("[data-k]").forEach(el=>{ if(el.dataset.k in saved){ if(el.type==="checkbox") el.checked=!!saved[el.dataset.k]; else el.value=saved[el.dataset.k]; } });
+  document.addEventListener("change",()=>{
+    const o={}; document.querySelectorAll("[data-k]").forEach(el=>{ o[el.dataset.k]= el.type==="checkbox"? el.checked : el.value; });
+    try{ localStorage.setItem("nzclient-forms", JSON.stringify(o)); }catch(e){}
+  });
+}catch(e){}
+// URL params can prefill the profile form, e.g. ?age=30&sex=1&height=175&weight=70&birth=1996&name=Ram&step=8000&cal=500&dist=8&stand=12&act=30&sleepmin=480&maxhr=190
+try{
+  const q=new URLSearchParams(location.search);
+  const map={age:"pAge",sex:"pSex",height:"pHeight",weight:"pWeight",birth:"pBirth",name:"pName",step:"pStepGoal",cal:"pCalGoal",dist:"pDistGoal",stand:"pStandGoal",act:"pActGoal",sleepmin:"pSleepGoal",maxhr:"pMaxHr"};
+  for(const k in map){ const v=q.get(k); if(v!==null && $(map[k])) $(map[k]).value=v; }
+  if(q.get("age")||q.get("name")) log("profile form prefilled from URL params");
+}catch(e){}
+// sensible date defaults
+if(!$("fitDate").value) $("fitDate").value = new Date().toISOString().slice(0,10);
+if(!$("phyDate").value) $("phyDate").value = new Date().toISOString().slice(0,10);
+
+log("NoiseClient web v2 ready. secureContext="+window.isSecureContext+" bluetooth="+(!!navigator.bluetooth));
+if(!navigator.bluetooth) banner("Web Bluetooth not available here. Open this file in Chrome, or use http://localhost:8765/");
+</script>
+</body>
+</html>
